@@ -34,6 +34,7 @@ async def efficiency(interaction: discord.Interaction, faction: str):
 
     spirits = await get_national_spirits(faction_id)
     efficiency_spirits = [s for s in spirits if s.effect_type == 'efficiency']
+    factory_spirits = [s for s in spirits if s.effect_type == 'efficiency_factory']
     spirit_bonus = sum(s.modifier_value for s in efficiency_spirits)
 
     matching_bonus = info['specialization_matching_bonus']
@@ -96,6 +97,11 @@ async def efficiency(interaction: discord.Interaction, faction: str):
         modifier_rows.append([f"{spec_label} other", f"+{format_efficiency_pct(other_bonus, 2)}%"])
     for s in efficiency_spirits:
         modifier_rows.append([s.display_name, f"+{format_efficiency_pct(s.modifier_value, 2)}%"])
+    for s in factory_spirits:
+        modifier_rows.append([f"{s.display_name} (factories)", f"+{format_efficiency_pct(s.modifier_value, 2)}%"])
+    megaproject_penalty_pct = format_efficiency_pct(info['megaproject_penalty'], 2)
+    if megaproject_penalty_pct != "0":
+        modifier_rows.append(["Megaprojects", f"-{megaproject_penalty_pct}%"])
     infantry_penalty = info.get('infantry_penalty', await get_faction_infantry_penalty(faction_id))
     infantry_penalty_pct = format_efficiency_pct(infantry_penalty, 2)
     if infantry_penalty_pct != "0":

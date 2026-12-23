@@ -60,7 +60,7 @@ async def refit_cmd(
     if vehicle_faction_origin:
         r_origin = await require_faction(vehicle_faction_origin)
         if not r_origin.ok: return await interaction.followup.send(embed=error_embed("Error", r_origin.error))
-        origin_faction_id = r_origin.data['id']
+        origin_faction_id = r_origin.data.id
 
     target_vehicle = await get_vehicle_in_fleet(vehicle_id, unit_data['id'], origin_faction_id)
     if not target_vehicle:

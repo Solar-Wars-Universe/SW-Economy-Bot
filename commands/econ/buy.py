@@ -11,6 +11,7 @@ from utils.embeds import success_embed, error_embed
 from utils.currency import handle_return, parse_currency
 from utils.faction_utils import hex_to_int
 from services.transfer_service import deduct_resources, get_resource_name_to_id
+from utils.supply_view import offer_supply
 from services.validation_service import require_faction, require_world
 
 LOCAL_RESOURCES = {'CM', 'EL', 'CS', 'U-CM', 'U-EL', 'U-CS', 'Population'}
@@ -63,10 +64,12 @@ async def buy(
         return
 
     world_id = None
+    world_data = None
     if world:
         r_world = await require_world(world)
         if not r_world.ok: return await interaction.followup.send(embed=error_embed("Error", r_world.error))
-        world_id = r_world.data['id']
+        world_data = r_world.data
+        world_id = world_data['id']
 
     resources_dict = {c['resource']: c['amount'] for c in costs}
     resource_names = list(resources_dict.keys())
@@ -78,6 +81,8 @@ async def buy(
     try:
         await deduct_resources(faction_id, world_id, resources_dict)
     except ValueError as e:
+        if await offer_supply(interaction, faction_data, world_data, e):
+            return
         msg = str(e)
         if 'INSUFFICIENT' in msg:
             resource = msg.split(':')[1].strip() if ':' in msg else 'resources'

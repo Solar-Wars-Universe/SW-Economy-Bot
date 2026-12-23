@@ -27,7 +27,9 @@ from services.intelligence_service import (
     filter_visible_vehicles,
     get_stealth_fleet_map,
     build_contact_labels,
+    is_masked_contact,
 )
+from services.faction_service import hide_hibernated
 
 UNITS_PER_PAGE = 10
 CONTACT_COLOR = 0x7f8c8d
@@ -451,6 +453,7 @@ async def list_units(interaction: discord.Interaction, faction: str = None, worl
     units = await get_fleets(faction_id=faction_id, world_id=world_id)
 
     if not ref:
+        units = await hide_hibernated(units, lambda u: u.faction_id, viewer_faction_id)
         observed = await get_observed_worlds(viewer_faction_id)
         foreign_worlds = await get_foreign_shared_worlds(viewer_faction_id)
         units = [
@@ -459,6 +462,11 @@ async def list_units(interaction: discord.Interaction, faction: str = None, worl
             or u.position_id in observed
             or is_foreign_visible(foreign_worlds, u.position_id, u.faction_id)
         ]
+
+    units = list(units)
+    if faction_data and not ref and faction_id != viewer_faction_id:
+        masked = await get_stealth_fleet_map([u.id for u in units])
+        units = [u for u in units if not is_masked_contact(False, u.status, u.id, masked)]
 
     if not units:
         await interaction.followup.send(embed=error_embed("No Units Found", "No units found matching the given filters."))
@@ -475,7 +483,6 @@ async def list_units(interaction: discord.Interaction, faction: str = None, worl
         view_faction_id = 0
         world_mode = True
 
-    units = list(units)
     foreign_ids = [
         u.id for u in units
         if not (ref or (viewer_faction_id is not None and u.faction_id == viewer_faction_id))

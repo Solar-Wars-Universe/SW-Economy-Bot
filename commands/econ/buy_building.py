@@ -11,6 +11,7 @@ from utils.embeds import success_embed, error_embed
 from utils.currency import handle_return
 from utils.faction_utils import hex_to_int
 from services.building_service import buy_building as buy_building_service
+from utils.supply_view import offer_supply
 from services.validation_service import require_faction, require_world
 
 
@@ -57,6 +58,8 @@ async def buy_building(
     try:
         result = await buy_building_service(faction_id, world_id, building_id, amount, level, is_company)
     except ValueError as e:
+        if await offer_supply(interaction, faction_data, world_data, e):
+            return
         await interaction.followup.send(embed=error_embed("Error", str(e)))
         return
 

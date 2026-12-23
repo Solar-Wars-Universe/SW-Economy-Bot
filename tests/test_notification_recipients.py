@@ -361,3 +361,18 @@ async def test_own_only_event_never_reaches_members_of_another_faction(patched):
 
     assert 200 not in recipients
     assert 201 not in recipients
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("origin,destination", [(10, 77), (77, 10)])
+async def test_belt_movement_alerts_presence_at_either_end(patched, origin, destination):
+    patched["leader_rows"][77] = [
+        {"faction_id": 2, "user_id": 200, "is_leader": True, "is_own": False}
+    ]
+    patched["settings"][200] = make_settings(own=False)
+
+    recipients = await notification_service._collect_recipients(
+        origin, destination, 1, notification_service.EVENT_MOVEMENT
+    )
+
+    assert 200 in recipients

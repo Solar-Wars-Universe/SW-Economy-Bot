@@ -9,7 +9,10 @@ from utils.checks import require_access_level
 from utils.embeds import error_embed
 from utils.faction_utils import hex_to_int
 from services.national_spirit_service import get_national_spirits
+from services.building_efficiency_service import format_efficiency_pct
 from services.validation_service import require_faction
+
+EFFECT_LABELS = {'efficiency': "Efficiency", 'efficiency_factory': "Factory Efficiency"}
 
 
 @app_commands.command(name="national-spirits", description="View a faction's active national spirits")
@@ -30,7 +33,7 @@ async def national_spirits(interaction: discord.Interaction, faction: str):
         description = "No active national spirits."
         has_persistent = False
     else:
-        lines = [f"**{s.display_name}:** +{s.modifier_value * 100:.0f}% {s.effect_type.title()}" for s in spirits]
+        lines = [f"**{s.display_name}:** +{format_efficiency_pct(s.modifier_value)}% {EFFECT_LABELS.get(s.effect_type, s.effect_type.title())}" for s in spirits]
         description = "\n".join(lines)
         has_persistent = any(s.expires_at is None for s in spirits)
 

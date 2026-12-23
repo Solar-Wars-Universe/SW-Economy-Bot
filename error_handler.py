@@ -10,7 +10,7 @@ from discord import app_commands
 def setup_error_handler(bot):
     @bot.tree.error
     async def on_app_command_error(interaction: discord.Interaction, error: app_commands.AppCommandError):
-        from utils.checks import InsufficientAccessLevel, TOSNotAccepted
+        from utils.checks import FactionHibernating, InsufficientAccessLevel, TOSNotAccepted
         from utils.tos import send_tos_prompt
         from services.dashboard import record_command_error
 
@@ -20,6 +20,13 @@ def setup_error_handler(bot):
         if isinstance(error, TOSNotAccepted):
             await send_tos_prompt(interaction)
             record_command_error(cmd_name, user_tag, 'TOSNotAccepted')
+            return
+        elif isinstance(error, FactionHibernating):
+            from utils.embeds import error_embed
+            await interaction.response.send_message(
+                embed=error_embed("Faction Hibernating", f"This faction is under hibernation: **{error.faction_name}**.")
+            )
+            record_command_error(cmd_name, user_tag, str(error))
             return
         elif isinstance(error, InsufficientAccessLevel):
             if error.current == -1:

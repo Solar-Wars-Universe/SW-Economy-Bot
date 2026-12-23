@@ -54,16 +54,16 @@ async def transfer_building(
     world_data = r_world.data
 
     try:
-        result = await transfer_building_service(from_data['id'], to_data['id'], world_data['id'], building_id, amount, level)
+        result = await transfer_building_service(from_data.id, to_data.id, world_data['id'], building_id, amount, level)
     except ValueError as e:
         await interaction.followup.send(embed=error_embed("Error", str(e)))
         return
 
     embed = success_embed(
         "Buildings Transferred",
-        f"**{from_data['display_name']}** transferred {amount} level {level} {result['building_name']} to **{to_data['display_name']}** on **{world_data['name']}**"
+        f"**{from_data.display_name}** transferred {amount} level {level} {result['building_name']} to **{to_data.display_name}** on **{world_data['name']}**"
     )
-    embed.color = hex_to_int(from_data['color'])
+    embed.color = hex_to_int(from_data.color)
     await interaction.followup.send(embed=embed)
 
 

@@ -11,6 +11,9 @@ from services.user_service import (
     clear_user_allegiance,
     request_user_allegiance,
     set_user_treatment,
+    get_user_automation,
+    set_user_auto_transfer,
+    set_user_auto_convoy,
 )
 from services.validation_service import require_faction
 from services.notification_service import (
@@ -28,6 +31,10 @@ ALLEGIANCE_HELP = "Declaring an allegiance sends a request that the faction's le
 TREATMENT_HELP = "Your treatment is the title others use to address you, shown on your user info card."
 
 EPHEMERAL_HELP = "Unit, vehicle, building, military and treasury commands reply only to you, for factions you lead."
+
+AUTO_TRANSFER_HELP = "When on, resources missing on the build world are sent from your other worlds without asking. When off, you get a button first."
+
+AUTO_CONVOY_HELP = "When on, vehicle transfers between worlds send a temporary convoy without asking. When off, you get a button first."
 
 VIEW_HELP = "Your personal bot settings. This reply is public."
 
@@ -54,6 +61,32 @@ async def settings_ephemeral(interaction: discord.Interaction, enabled: bool):
         description=f"Private replies are now **{state}**.\n\n{EPHEMERAL_HELP}"
     )
     await interaction.followup.send(embed=embed)
+
+
+async def _set_automation(interaction: discord.Interaction, setter, label: str, help_text: str, enabled: bool):
+    await interaction.response.defer()
+    try:
+        await setter(interaction.user.id, enabled)
+    except ValueError as e:
+        await interaction.followup.send(embed=error_embed("Error", str(e)))
+        return
+    state = "enabled" if enabled else "disabled"
+    embed = success_embed(title=f"{label} {state.capitalize()}", description=help_text)
+    await interaction.followup.send(embed=embed)
+
+
+@settings_group.command(name="auto-transfer", description="Send missing resources automatically when you buy something")
+@app_commands.describe(enabled="Turn automatic transfers on or off")
+@require_access_level(0)
+async def settings_auto_transfer(interaction: discord.Interaction, enabled: bool):
+    await _set_automation(interaction, set_user_auto_transfer, "Automatic Transfers", AUTO_TRANSFER_HELP, enabled)
+
+
+@settings_group.command(name="auto-convoy", description="Send convoys automatically for vehicle transfers between worlds")
+@app_commands.describe(enabled="Turn automatic convoys on or off")
+@require_access_level(0)
+async def settings_auto_convoy(interaction: discord.Interaction, enabled: bool):
+    await _set_automation(interaction, set_user_auto_convoy, "Automatic Convoys", AUTO_CONVOY_HELP, enabled)
 
 
 def _world_names(world_ids) -> list:
@@ -148,6 +181,9 @@ async def settings_view(interaction: discord.Interaction):
 
     embed = success_embed(title="Your Settings", description=VIEW_HELP)
     embed.add_field(name="Private Replies", value=f"`{state}`", inline=True)
+    automation = await get_user_automation(interaction.user.id)
+    embed.add_field(name="Automatic Transfers", value=f"`{'On' if automation['auto_transfer'] else 'Off'}`", inline=True)
+    embed.add_field(name="Automatic Convoys", value=f"`{'On' if automation['auto_convoy'] else 'Off'}`", inline=True)
     embed.add_field(name="Allegiance", value=allegiance or "`None`", inline=True)
     embed.add_field(name="Treatment", value=treatment or "`None`", inline=True)
     embed.add_field(name="Movement Alerts", value=notify_target, inline=True)

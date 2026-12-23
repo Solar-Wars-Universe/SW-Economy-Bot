@@ -26,9 +26,9 @@ from services.transfer_service import (
     has_world_presence,
     ensure_world_presence,
     get_local_resource_amount,
-    intercept_transfer,
+    apply_blockade_interception,
 )
-from services.blockade_service import get_blockading_fleet_for_world, get_interception_details
+from services.blockade_service import get_interception_details
 from services.fleet_service import get_fleet_by_identifier
 
 logger = logging.getLogger(__name__)
@@ -144,7 +144,7 @@ async def transfer(
             title="Transfer Complete",
             description=panel([
                 "=" * PANEL_W,
-                "  " + route_bar(from_faction_data.name[:9], to_faction_data.name[:9], PANEL_W - 2),
+                "  " + route_bar(from_faction_data.name, to_faction_data.name, PANEL_W - 2),
                 meta_line(f"{handle_return(total_amount)} ER"),
                 "=" * PANEL_W,
             ]),
@@ -211,18 +211,11 @@ async def transfer(
         await interaction.followup.send(embed=error_embed("Error", str(e)))
         return
 
-    intercepting_fleet_id = None
-    if from_world_id != to_world_id:
-        interception_world_id = from_world_id
-        intercepting_fleet_id = await get_blockading_fleet_for_world(from_world_id, from_faction_id)
-        if intercepting_fleet_id is None:
-            interception_world_id = to_world_id
-            intercepting_fleet_id = await get_blockading_fleet_for_world(to_world_id, to_faction_id)
-        if intercepting_fleet_id is not None:
-            try:
-                await intercept_transfer(result['transfer_id'], intercepting_fleet_id, interception_world_id)
-            except ValueError:
-                intercepting_fleet_id = None
+    interception = await apply_blockade_interception(
+        result['transfer_id'], from_faction_id, to_faction_id, from_world_id, to_world_id
+    )
+    intercepting_fleet_id = interception['fleet_id'] if interception else None
+    interception_world_id = interception['world_id'] if interception else None
 
     cargo = "\n".join(f"{handle_return(t['amount'])} {t['resource']}" for t in transfers)
     transfer_id = result['transfer_id']
@@ -251,7 +244,7 @@ async def transfer(
             title="Transfer Stopped",
             description=panel([
                 "=" * PANEL_W,
-                "  " + route_bar(from_world_data['name'][:9], to_world_data['name'][:9], PANEL_W - 2, broken=True),
+                "  " + route_bar(from_world_data['name'], to_world_data['name'], PANEL_W - 2, broken=True),
                 meta_line(f"Held at {stop_world_name}"),
                 "=" * PANEL_W,
             ]),
@@ -288,7 +281,7 @@ async def transfer(
             title="Transfer in Transit",
             description=panel([
                 "=" * PANEL_W,
-                "  " + route_bar(from_world_data['name'][:9], to_world_data['name'][:9], PANEL_W - 2),
+                "  " + route_bar(from_world_data['name'], to_world_data['name'], PANEL_W - 2),
                 "=" * PANEL_W,
             ]),
             color=from_faction_color,

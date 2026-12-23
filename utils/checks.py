@@ -17,6 +17,12 @@ class InsufficientAccessLevel(app_commands.CheckFailure):
         super().__init__(f"Access level {required} required, you have {current}")
 
 
+class FactionHibernating(app_commands.CheckFailure):
+    def __init__(self, faction_name: str):
+        self.faction_name = faction_name
+        super().__init__(f"{faction_name} is under hibernation")
+
+
 class TOSNotAccepted(app_commands.CheckFailure):
     pass
 
@@ -28,6 +34,11 @@ def require_access_level(level: int = 0):
             raise TOSNotAccepted()
         if user_level < level:
             raise InsufficientAccessLevel(level, user_level)
+        if interaction.command is not None:
+            from utils.hibernation import hibernating_actor
+            faction = await hibernating_actor(interaction.command.qualified_name, interaction.namespace)
+            if faction:
+                raise FactionHibernating(faction.display_name)
         return True
     return app_commands.check(predicate)
 

@@ -11,7 +11,7 @@ from utils.embeds import error_embed
 from utils.faction_utils import hex_to_int
 from utils.views import OwnerOnlyView
 from services.travel_time_service import calculate_travel_time, format_travel_time
-from services.fleet_service import move_fleet
+from services.fleet_service import move_fleet, relocate_empty_fleet
 from utils.autocomplete import faction_autocomplete
 from services.validation_service import require_faction, require_unit, require_world
 from services import port_service
@@ -127,6 +127,16 @@ async def unit_move(
 
     if dest_data['id'] == unit_data['position']:
         await interaction.followup.send(embed=error_embed("Error", "Unit is already at that location."))
+        return
+
+    if await relocate_empty_fleet(unit_data['id'], dest_data['id']):
+        unit_name = unit_data['name'] or f"Unit #{unit_data['faction_fleet_number']}"
+        embed = discord.Embed(
+            title="Unit Relocated",
+            description=f"**{unit_name}** is empty and is now at **{dest_data['name']}**.",
+            color=faction_color
+        )
+        await interaction.followup.send(embed=embed)
         return
 
     if static_cache.get_system_id(unit_data['position']) != static_cache.get_system_id(dest_data['id']):

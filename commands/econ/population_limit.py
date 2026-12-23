@@ -10,21 +10,24 @@ from utils.checks import require_access_level, ephemeral_capable, defer_response
 from utils.embeds import success_embed, error_embed
 from utils.currency import handle_return
 from utils.faction_utils import hex_to_int, is_faction_leader
-from services.faction_service import set_population_limit
-from services.validation_service import require_faction
+from services.faction_service import set_population_limit, set_world_population_limit
+from services.validation_service import require_faction, require_world
+from utils.autocomplete import world_autocomplete
 
 
 @app_commands.command(name="population-limit", description="Set or clear your faction's self declared population maximum")
 @app_commands.describe(
     faction="Faction name",
-    limit="Maximum population to set, leave empty to clear the limit"
+    limit="Maximum population to set, leave empty to clear the limit",
+    world="Limit only this world instead of the whole faction"
 )
 @require_access_level(0)
 @ephemeral_capable('faction')
 async def population_limit(
     interaction: discord.Interaction,
     faction: str,
-    limit: Optional[int] = None
+    limit: Optional[int] = None,
+    world: Optional[str] = None
 ):
     await defer_response(interaction)
 
@@ -38,25 +41,36 @@ async def population_limit(
 
     faction_color = hex_to_int(faction_data.color)
 
+    world_data = None
+    if world:
+        r_world = await require_world(world)
+        if not r_world.ok: return await interaction.followup.send(embed=error_embed("Error", r_world.error))
+        world_data = r_world.data
+
     try:
-        result = await set_population_limit(faction_data.id, limit)
+        if world_data:
+            result = await set_world_population_limit(faction_data.id, world_data['id'], limit)
+        else:
+            result = await set_population_limit(faction_data.id, limit)
     except ValueError as e:
         await interaction.followup.send(embed=error_embed("Error", str(e)))
         return
 
+    place = f" on **{world_data['name']}**" if world_data else ""
     if result is None:
         embed = success_embed(
             title="Population Limit Cleared",
-            description=f"**{faction_data.display_name}** no longer has a self declared population maximum. Only the physical capacity applies."
+            description=f"**{faction_data.display_name}** no longer has a self declared population maximum{place}."
         )
     else:
         embed = success_embed(
             title="Population Limit Set",
-            description=f"**{faction_data.display_name}**'s population will stop growing at {handle_return(result)}."
+            description=f"**{faction_data.display_name}**'s population{place} will stop growing at {handle_return(result)}."
         )
     embed.color = faction_color
     await interaction.followup.send(embed=embed)
 
 
 async def setup(bot):
+    population_limit.autocomplete('world')(world_autocomplete)
     bot.tree.add_command(population_limit)

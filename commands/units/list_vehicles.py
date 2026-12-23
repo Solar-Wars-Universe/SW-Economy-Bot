@@ -30,7 +30,7 @@ def _parse_specs(specs) -> list[str]:
         return []
 
     lines = []
-    for key, label in [('length', None), ('engines', 'Engines'), ('flight_type', 'Flight Type'),
+    for key, label in [('length', None), ('wingspan', None), ('vacuum_acceleration', None), ('engines', 'Engines'), ('flight_type', 'Flight Type'),
                         ('aircraft_type', 'Type'), ('ftl', 'FTL'), ('main', 'Main Weapons'),
                         ('secondary', 'Secondary'), ('lances', 'Lances'), ('pdc', 'PDC'),
                         ('torpedoes', 'Torpedoes'), ('guns', 'Guns'), ('heavy', 'Heavy'),
@@ -42,6 +42,10 @@ def _parse_specs(specs) -> list[str]:
             continue
         if key == 'length':
             lines.append(f"Length: {val}m")
+        elif key == 'wingspan':
+            lines.append(f"Wingspan: {val}m")
+        elif key == 'vacuum_acceleration':
+            lines.append(f"Vacuum Acceleration: {val} m/s2")
         elif key == 'ordnance_kg':
             lines.append(f"Ordnance: {val}kg")
         elif key == 'speed_mach':
@@ -57,7 +61,7 @@ def _parse_specs(specs) -> list[str]:
             lines.append(label if isinstance(val, bool) else f"{label}: {str(val).title()}")
 
     for key, label in [('boat', 'Sea Boat'), ('weapons', 'Armed'), ('shield', 'Shielded'),
-                        ('helicopter', 'Helicopter'), ('drone', 'Drone')]:
+                        ('helicopter', 'Helicopter'), ('vtol', 'VTOL'), ('drone', 'Drone')]:
         if spec_data.get(key):
             lines.append(label)
 

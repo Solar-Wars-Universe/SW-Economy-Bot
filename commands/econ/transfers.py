@@ -122,7 +122,7 @@ class TransfersView(discord.ui.View):
 
 @app_commands.command(name="transfers", description="View pending resource transfers")
 @app_commands.describe(
-    faction="Faction name to view transfers for",
+    faction="Faction name to view transfers for (default: everything you can see)",
     world="Filter by world name (origin or destination)",
     filter_type="incoming, outgoing, or all (default: all)",
     ref="Referee mode: see every transfer in full. Never private."
@@ -136,10 +136,6 @@ async def transfers_cmd(
     ref: bool = False
 ):
     await interaction.response.defer()
-
-    if not faction and not world:
-        await interaction.followup.send(embed=error_embed("Missing Filters", "Provide at least a faction or world."))
-        return
 
     if ref:
         viewer_level = await get_user_access_level(interaction.user.id)
@@ -214,6 +210,10 @@ async def transfers_cmd(
         filter_type=filter_type_param,
     )
 
+    if filter_type_param in ('incoming', 'outgoing') and faction_id_param is None and viewer_faction_id is not None:
+        side = 'to_faction_id' if filter_type_param == 'incoming' else 'from_faction_id'
+        rows = [r for r in rows if getattr(r, side) == viewer_faction_id]
+
     if rows:
         now = discord.utils.utcnow()
         has_arrived = any(
@@ -240,7 +240,7 @@ async def transfers_cmd(
         ]
 
     if not rows:
-        await interaction.followup.send(embed=success_embed("No Transfers", f"No pending transfers {' '.join(title_parts)}."))
+        await interaction.followup.send(embed=success_embed("No Transfers", " ".join(["No pending transfers", *title_parts]) + "."))
         return
 
     transfer_ids = [r.id for r in rows]

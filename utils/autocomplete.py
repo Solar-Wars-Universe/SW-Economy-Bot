@@ -79,10 +79,11 @@ async def vehicle_type_autocomplete(_: discord.Interaction, current: str) -> lis
 
 
 async def debris_autocomplete(interaction: discord.Interaction, current: str) -> list[app_commands.Choice[str]]:
-    from services.fleet_service import list_debris_fleets
+    from services.fleet_service import list_debris_fleets, DEBRIS_ID_PREFIX
+    from services.faction_service import hide_hibernated
     from services.validation_service import require_faction
 
-    faction_name = getattr(interaction.namespace, 'faction', None)
+    faction_name = getattr(interaction.namespace, 'target_faction', None)
     faction_id = None
     if faction_name:
         r_faction = await require_faction(faction_name)
@@ -96,6 +97,7 @@ async def debris_autocomplete(interaction: discord.Interaction, current: str) ->
     if viewer_faction_id is None:
         return []
     observed = await get_observed_worlds(viewer_faction_id)
+    rows = await hide_hibernated(rows, lambda r: r['faction_id'], viewer_faction_id)
     rows = [r for r in rows if r['faction_id'] == viewer_faction_id or r['world_id'] in observed]
 
     current_lower = current.lower()
@@ -107,7 +109,7 @@ async def debris_autocomplete(interaction: discord.Interaction, current: str) ->
             continue
         if len(label) > 100:
             label = label[:97] + "..."
-        choices.append(app_commands.Choice(name=label, value=str(r['id'])))
+        choices.append(app_commands.Choice(name=label, value=f"{DEBRIS_ID_PREFIX}{r['id']}"))
         if len(choices) >= 25:
             break
     return choices

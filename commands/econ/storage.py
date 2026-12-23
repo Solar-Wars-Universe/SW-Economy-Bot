@@ -13,8 +13,10 @@ from utils.embeds import success_embed, error_embed
 from utils.embeds import send_response
 from utils.currency import handle_return
 from utils.faction_utils import hex_to_int
+from database.static_cache import static_cache
 from services.building_efficiency_service import calculate_effective_efficiency, get_faction_efficiency_map, format_efficiency_pct
 from services.validation_service import require_faction, require_world
+from services.faction_service import get_world_population_limits
 from repositories.econ_repo import (
     get_storable_resource_by_name_upper,
     get_world_storage_for_resource,
@@ -66,6 +68,7 @@ async def storage(
         await send_response(interaction, embed=embed)
         return
 
+    world_data = None
     if world:
         r_world = await require_world(world)
         if not r_world.ok: return await interaction.followup.send(embed=error_embed("Error", r_world.error))
@@ -102,6 +105,18 @@ async def storage(
             effective_limit = min(faction_data.population_limit, max_pop)
             embed.add_field(name="Self-Set Population Limit", value=handle_return(faction_data.population_limit), inline=True)
             embed.add_field(name="Effective Population Cap", value=handle_return(effective_limit), inline=True)
+
+        world_limits = await get_world_population_limits(faction_id)
+        if world_data and world_data['id'] in world_limits:
+            embed.add_field(name="World Population Limit", value=handle_return(world_limits[world_data['id']]), inline=True)
+        elif world_limits and not world_data:
+            lines = [
+                f"{static_cache.get_world_by_id(world_id)['name']}: {handle_return(limit)}"
+                for world_id, limit in list(world_limits.items())[:20]
+            ]
+            if len(world_limits) > 20:
+                lines.append(f"and {len(world_limits) - 20} more")
+            embed.add_field(name="World Population Limits", value="\n".join(lines), inline=False)
 
     await send_response(interaction, embed=embed)
 

@@ -12,7 +12,8 @@ from utils.checks import require_access_level
 from utils.embeds import success_embed, error_embed
 from utils.currency import handle_return
 from utils.faction_utils import hex_to_int
-from services.fleet_service import list_debris_fleets, salvage_fleet
+from services.fleet_service import list_debris_fleets, salvage_fleet, resolve_debris
+from services.faction_service import hide_hibernated
 from services.transfer_service import add_resources
 from services.validation_service import require_faction, require_world
 from utils.autocomplete import faction_autocomplete, world_autocomplete, debris_autocomplete
@@ -87,6 +88,7 @@ async def debris_list(interaction: discord.Interaction, faction: Optional[str] =
     rows = await list_debris_fleets(faction_id=faction_id, world_id=world_id)
 
     if rows and not ref:
+        rows = await hide_hibernated(rows, lambda r: r['faction_id'], viewer_faction_id)
         observed = await get_observed_worlds(viewer_faction_id)
         rows = [r for r in rows if r['faction_id'] == viewer_faction_id or r['world_id'] in observed]
 
@@ -110,13 +112,15 @@ async def debris_list(interaction: discord.Interaction, faction: Optional[str] =
 @debris_group.command(name="salvage", description="Salvage debris from destroyed fleets")
 @app_commands.describe(
     faction="Name of the faction salvaging",
-    debris="Debris fleet to salvage"
+    debris="Debris fleet number or name",
+    target_faction="Faction that owned the destroyed fleet"
 )
 @require_access_level(0)
 async def debris_salvage(
     interaction: discord.Interaction,
     faction: str,
-    debris: str
+    debris: str,
+    target_faction: Optional[str] = None
 ):
     await interaction.response.defer()
 
@@ -124,10 +128,18 @@ async def debris_salvage(
     if not r_faction_data.ok: return await interaction.followup.send(embed=error_embed("Error", r_faction_data.error))
     faction_data = r_faction_data.data
 
+    target_faction_id = None
+    if target_faction:
+        r_target = await require_faction(target_faction)
+        if not r_target.ok: return await interaction.followup.send(embed=error_embed("Error", r_target.error))
+        target_faction_id = r_target.data.id
+
     try:
-        debris_fleet_id = int(debris)
-    except ValueError:
-        return await interaction.followup.send(embed=error_embed("Error", f"Debris fleet '{debris}' not found."))
+        debris_fleet = await resolve_debris(debris, target_faction_id)
+    except ValueError as e:
+        return await interaction.followup.send(embed=error_embed("Error", str(e)))
+    debris_fleet_id = debris_fleet['id']
+    debris_name = debris_fleet['name'] or f"Fleet #{debris_fleet['faction_fleet_number']}"
 
     faction_color = hex_to_int(faction_data.color)
 
@@ -154,7 +166,7 @@ async def debris_salvage(
     salvage_str = ", ".join([f"{handle_return(v)} {k}" for k, v in salvaged.items()])
     embed = success_embed(
         title="Salvage Complete",
-        description=f"**{faction_data.display_name}** salvaged {salvage_str} from fleet #{debris_fleet_id}."
+        description=f"**{faction_data.display_name}** salvaged {salvage_str} from **{debris_name}** of {debris_fleet['faction_name']}."
     )
     embed.color = faction_color
     await interaction.followup.send(embed=embed)
@@ -169,4 +181,5 @@ async def setup(bot):
     salvage_cmd = debris_group.get_command('salvage')
     if salvage_cmd:
         salvage_cmd.autocomplete('faction')(faction_autocomplete)
+        salvage_cmd.autocomplete('target_faction')(faction_autocomplete)
         salvage_cmd.autocomplete('debris')(debris_autocomplete)

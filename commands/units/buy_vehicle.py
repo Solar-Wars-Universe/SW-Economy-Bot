@@ -12,6 +12,7 @@ from utils.embeds import error_embed
 from utils.faction_utils import hex_to_int
 from services.fleet_service import buy_vehicle, get_factory_info
 from services.vehicle_service import get_vehicle_definition, build_days
+from utils.supply_view import offer_supply
 from services.validation_service import require_faction, require_unit, require_vehicle, require_world
 
 
@@ -84,6 +85,7 @@ async def buy_vehicle_cmd(
 
     if is_missile:
         total_capacity = 0
+        used_space = 0
         shortfall_multiplier = 0
     else:
         is_large = vehicle_length > 1000
@@ -117,6 +119,8 @@ async def buy_vehicle_cmd(
             vehicle_data['id'], amount, int(total_factory_space), completion, costs_list
         )
     except ValueError as e:
+        if await offer_supply(interaction, user_faction, world_data, e):
+            return
         await interaction.followup.send(embed=error_embed("Error", str(e)))
         return
 
@@ -133,7 +137,7 @@ async def buy_vehicle_cmd(
     embed.add_field(name="Build Location", value=world_data['name'],                     inline=True)
     embed.add_field(name="Cost",       value=cost_summary,                           inline=False)
     if not is_missile:
-        embed.add_field(name="Factory Space", value=f"{total_factory_space:,.0f} / {total_capacity:,.0f}m", inline=True)
+        embed.add_field(name="Factory Space", value=f"{used_space + total_factory_space:,.0f} / {total_capacity:,.0f}m in use\nThis order: {total_factory_space:,.0f}m", inline=True)
         embed.add_field(name="Completion", value=f"<t:{int(completion.timestamp())}:R>", inline=True)
     footer = "Missiles added to unit instantly." if is_missile else f"Vehicles will join the unit when construction completes ({total_days:,.1f} day{'s' if total_days != 1 else ''})"
     embed.set_footer(text=footer)

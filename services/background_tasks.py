@@ -57,6 +57,11 @@ async def handle_fleet_arrival(payload: dict):
     context = await notification_repo.get_fleet_context(fleet_id)
     await background_tasks_repo.complete_fleet_arrival(fleet_id)
     logger.info(f"Fleet #{fleet_id} arrived")
+    try:
+        if await background_tasks_repo.merge_arrived_convoy(fleet_id):
+            logger.info(f"Convoy #{fleet_id} merged into its target unit")
+    except Exception:
+        logger.exception(f"Convoy merge failed for fleet #{fleet_id}")
     if context:
         try:
             await notification_service.notify_fleet_arrival(

@@ -9,8 +9,54 @@ from utils.checks import require_access_level, ephemeral_capable, defer_response
 from utils.embeds import success_embed, error_embed
 from utils.faction_utils import get_faction, hex_to_int
 from utils.fleet_utils import get_vehicle_in_fleet
-from services.fleet_service import transfer_vehicle
+from services.fleet_service import transfer_vehicle, dispatch_convoy
+from services.user_service import get_user_automation
+from utils.embeds import stamp
+from utils.views import OwnerOnlyView
 from services.validation_service import require_faction, require_unit, require_vehicle
+
+
+async def send_convoy(from_unit, to_unit, vehicle_data, amount: int, color: int) -> discord.Embed:
+    try:
+        result = await dispatch_convoy(from_unit, to_unit, vehicle_data['id'], amount)
+    except ValueError as e:
+        return error_embed("Error", str(e))
+    embed = success_embed(
+        "Convoy Sent",
+        f"**{amount:,}x {vehicle_data['name']}** left **{from_unit['world_name']}** for **{to_unit['world_name']}** "
+        f"as unit #{result['number']}. It merges on arrival if the destination unit is still there, "
+        f"otherwise it stays as a separate unit."
+    )
+    embed.color = color
+    embed.add_field(name="Arrives", value=stamp(result['arrival_time'], 'R'), inline=True)
+    return embed
+
+
+class ConvoyOfferView(OwnerOnlyView):
+    def __init__(self, owner_id: int, from_unit, to_unit, vehicle_data, amount: int, color: int):
+        super().__init__(owner_id)
+        self.from_unit = from_unit
+        self.to_unit = to_unit
+        self.vehicle_data = vehicle_data
+        self.amount = amount
+        self.color = color
+        self.used = False
+
+    @discord.ui.button(label="Send Convoy", style=discord.ButtonStyle.success)
+    async def send_button(self, interaction: discord.Interaction, _: discord.ui.Button):
+        await interaction.response.defer()
+        if self.used:
+            return
+        self.used = True
+        self.stop()
+        embed = await send_convoy(self.from_unit, self.to_unit, self.vehicle_data, self.amount, self.color)
+        await interaction.edit_original_response(embed=embed, view=None)
+
+    @discord.ui.button(label="Cancel", style=discord.ButtonStyle.secondary)
+    async def cancel_button(self, interaction: discord.Interaction, _: discord.ui.Button):
+        self.stop()
+        embed = discord.Embed(title="Convoy Cancelled", description="The vehicles stay where they are.", color=self.color)
+        await interaction.response.edit_message(embed=embed, view=None)
 
 
 class TransferSuccessView(discord.ui.View):
@@ -123,7 +169,21 @@ async def transfer_vehicle_cmd(
         return
 
     if from_unit['position'] != to_unit['position']:
-        await interaction.followup.send(embed=error_embed("Error", f"Both units must be on the same world. Source is on {from_unit['world_name']}, destination is on {to_unit['world_name']}."))
+        automation = await get_user_automation(interaction.user.id)
+        if automation['auto_convoy']:
+            embed = await send_convoy(from_unit, to_unit, vehicle_data, amount, faction_color)
+            await interaction.followup.send(embed=embed)
+            return
+        embed = discord.Embed(
+            title="Send a Convoy?",
+            description=(
+                f"The units are on different worlds. A temporary unit can carry **{amount:,}x {vehicle_data['name']}** "
+                f"from **{from_unit['world_name']}** to **{to_unit['world_name']}** and merge on arrival."
+            ),
+            color=faction_color
+        )
+        view = ConvoyOfferView(interaction.user.id, from_unit, to_unit, vehicle_data, amount, faction_color)
+        await interaction.followup.send(embed=embed, view=view)
         return
 
     try:
