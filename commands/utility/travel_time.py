@@ -9,7 +9,7 @@ import discord
 from discord import app_commands
 from utils.embeds import error_embed
 from utils.autocomplete import faction_autocomplete
-from services.travel_time_service import calculate_travel_time, format_travel_time
+from services.travel_time_service import calculate_faction_travel_time, format_travel_time
 from services.validation_service import require_faction, require_world
 from services import port_service
 from utils.route_map import build_route_map_file, ROUTE_MAP_URL
@@ -19,7 +19,7 @@ from utils.route_map import build_route_map_file, ROUTE_MAP_URL
 @app_commands.describe(
     origin="Starting world (e.g. Earth)",
     destination="Destination world (e.g. Mars)",
-    faction="Your faction, required to consider lanes",
+    faction="Your faction, required to consider lanes and its national spirits",
     use_lanes="Route through faction lanes when faster than the direct route",
 )
 async def travel_time(
@@ -53,7 +53,14 @@ async def travel_time(
             )
             time_str = await format_travel_time(route_info['duration'])
         else:
-            time_delta = await calculate_travel_time(origin, destination)
+            faction_id = None
+            if faction:
+                r_faction = await require_faction(faction)
+                if not r_faction.ok:
+                    await interaction.followup.send(embed=error_embed("Navigation Error", r_faction.error))
+                    return
+                faction_id = r_faction.data.id
+            time_delta = await calculate_faction_travel_time(origin, destination, faction_id)
             time_str = await format_travel_time(time_delta)
     except Exception as e:
         await interaction.followup.send(embed=error_embed("Navigation Error", f"Failed to calculate course: {str(e)}"))

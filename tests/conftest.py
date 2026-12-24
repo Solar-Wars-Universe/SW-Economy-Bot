@@ -31,6 +31,18 @@ class FakeDB:
         return "OK"
 
 
+@pytest.fixture(autouse=True)
+def spirit_modifiers(monkeypatch):
+    from repositories import national_spirit_repo
+    modifiers = {}
+
+    async def fake_total(faction_id, effect_types, when):
+        return sum(modifiers.get(effect, 0.0) for effect in effect_types)
+
+    monkeypatch.setattr(national_spirit_repo, "get_modifier_total", fake_total)
+    return modifiers
+
+
 @pytest.fixture
 def fake_db(monkeypatch):
     fake = FakeDB()

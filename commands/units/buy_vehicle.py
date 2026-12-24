@@ -10,6 +10,7 @@ from datetime import datetime, timezone, timedelta
 from utils.checks import require_access_level, ephemeral_capable, defer_response
 from utils.embeds import error_embed
 from utils.faction_utils import hex_to_int
+from services.national_spirit_service import get_time_factor
 from services.fleet_service import buy_vehicle, get_factory_info
 from services.vehicle_service import get_vehicle_definition, build_days
 from utils.supply_view import offer_supply
@@ -109,7 +110,7 @@ async def buy_vehicle_cmd(
         else:
             shortfall_multiplier = 1
 
-    total_days = 0 if is_missile else base_days * shortfall_multiplier
+    total_days = 0 if is_missile else base_days * shortfall_multiplier * await get_time_factor(user_faction.id, 'build_time')
     completion = datetime.now(timezone.utc) + timedelta(days=total_days)
     costs_list = [{"name": c['name'], "amount": c['amount']} for c in costs]
 

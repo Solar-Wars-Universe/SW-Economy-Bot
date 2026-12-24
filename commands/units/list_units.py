@@ -16,7 +16,7 @@ from services.fleet_service import get_fleets, get_fleet, get_fleet_vehicles, ge
 from utils.autocomplete import faction_autocomplete, world_autocomplete
 from utils.currency import handle_return
 from services.validation_service import require_faction, require_world
-from services.travel_time_service import calculate_travel_time
+from services.travel_time_service import resolve_arrival
 from services.user_service import get_user_access_level
 from services.intelligence_service import (
     get_foreign_shared_worlds,
@@ -45,12 +45,11 @@ def calculate_unit_upkeep(total_cs: int, status: str) -> int:
     return 0 if divisor == 0 else math.ceil(total_cs / divisor)
 
 
-async def get_arrival_timestamp(origin_name: str, destination_name: str, moving_since) -> Optional[int]:
+async def get_arrival_timestamp(origin_name: str, destination_name: str, moving_since, arrival_time=None, faction_id: int = None) -> Optional[int]:
     if not origin_name or not destination_name or not moving_since:
         return None
-    travel_duration = await calculate_travel_time(origin_name, destination_name, moving_since)
-    arrival_time = moving_since + travel_duration
-    return int(arrival_time.timestamp())
+    arrival = await resolve_arrival(origin_name, destination_name, moving_since, arrival_time, faction_id)
+    return int(arrival.timestamp())
 
 
 class UnitDetailView(View):
@@ -93,7 +92,8 @@ class UnitDetailView(View):
         if self.unit_data.get('moving_to_name'):
             position_text = f"{self.unit_data['position']} → **{self.unit_data['moving_to_name']}**"
             arrival_ts = await get_arrival_timestamp(
-                self.unit_data['position'], self.unit_data['moving_to_name'], self.unit_data.get('moving_since')
+                self.unit_data['position'], self.unit_data['moving_to_name'], self.unit_data.get('moving_since'),
+                self.unit_data.get('arrival_time'), self.unit_data.get('faction_id'),
             )
             if arrival_ts:
                 position_text += f" (arrives <t:{arrival_ts}:R>)"
@@ -144,7 +144,8 @@ class UnitDetailView(View):
         if self.unit_data.get('moving_to_name'):
             position_text = f"{self.unit_data['position']} → **{self.unit_data['moving_to_name']}**"
             arrival_ts = await get_arrival_timestamp(
-                self.unit_data['position'], self.unit_data['moving_to_name'], self.unit_data.get('moving_since')
+                self.unit_data['position'], self.unit_data['moving_to_name'], self.unit_data.get('moving_since'),
+                self.unit_data.get('arrival_time'), self.unit_data.get('faction_id'),
             )
             if arrival_ts:
                 position_text += f" (arrives <t:{arrival_ts}:R>)"
@@ -265,6 +266,8 @@ class UnitView(View):
             'position': unit_row.position_name,
             'moving_to_name': unit_row.moving_to_name,
             'moving_since': unit_row.moving_since,
+            'arrival_time': unit_row.arrival_time,
+            'faction_id': unit_row.faction_id,
             'health': unit_row.health,
             'total_cs': unit_row.total_cs,
             'type_name': unit_row.type_name,
@@ -310,7 +313,7 @@ class UnitView(View):
             position_text = unit.position
             if unit.moving_to_name:
                 position_text = f"{unit.position} → **{unit.moving_to_name}**"
-                arrival_ts = await get_arrival_timestamp(unit.position, unit.moving_to_name, unit.moving_since)
+                arrival_ts = await get_arrival_timestamp(unit.position, unit.moving_to_name, unit.moving_since, unit.arrival_time, unit.faction_id)
                 if arrival_ts:
                     position_text += f" <t:{arrival_ts}:R>"
 

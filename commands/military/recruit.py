@@ -10,6 +10,7 @@ from utils.checks import require_access_level, ephemeral_capable, defer_response
 from utils.embeds import error_embed
 from utils.faction_utils import hex_to_int
 from utils.currency import handle_currency
+from services.national_spirit_service import get_time_factor
 from services.recruit_service import parse_irp_time
 from services.fleet_service import recruit_infantry_to_unit
 from repositories.econ_repo import get_resource_ids_by_names
@@ -77,7 +78,7 @@ async def recruit(
             await interaction.followup.send(embed=error_embed("Error", f"Unknown resource(s): {', '.join(unknown)}"))
             return
 
-    completion = datetime.now(timezone.utc) + parse_irp_time(time)
+    completion = datetime.now(timezone.utc) + parse_irp_time(time) * await get_time_factor(faction_id, 'recruitment_time')
 
     try:
         await recruit_infantry_to_unit(unit_data['id'], faction_id, personnel_amount, costs, completion)

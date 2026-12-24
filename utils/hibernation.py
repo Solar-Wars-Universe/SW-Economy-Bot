@@ -24,6 +24,7 @@ FACTION_ACTIONS = frozenset({
     'vehicle buy', 'vehicle rename', 'vehicle deregister', 'vehicle transfer', 'vehicle set-type',
     'vehicle refit', 'vehicle number', 'vehicle refund',
     'faction details',
+    'merry',
     'war create', 'war join', 'war end', 'war leave',
 })
 ACTING_PARAMS = {

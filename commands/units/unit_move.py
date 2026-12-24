@@ -10,7 +10,7 @@ from utils.checks import require_access_level, ephemeral_capable, defer_response
 from utils.embeds import error_embed
 from utils.faction_utils import hex_to_int
 from utils.views import OwnerOnlyView
-from services.travel_time_service import calculate_travel_time, format_travel_time
+from services.travel_time_service import calculate_faction_travel_time, format_travel_time
 from services.fleet_service import move_fleet, relocate_empty_fleet
 from utils.autocomplete import faction_autocomplete
 from services.validation_service import require_faction, require_unit, require_world
@@ -30,11 +30,11 @@ async def execute_move(unit_data, dest_data: dict, faction_id: int, faction_colo
         )
         travel_duration = route_info['duration']
     else:
-        travel_duration = await calculate_travel_time(unit_data['world_name'], dest_data['name'])
+        travel_duration = await calculate_faction_travel_time(unit_data['world_name'], dest_data['name'], faction_id, now)
     arrival_time = now + travel_duration
 
     try:
-        await move_fleet(unit_data['id'], dest_data['id'], now)
+        await move_fleet(unit_data['id'], dest_data['id'], now, arrival_time)
     except ValueError as e:
         return error_embed("Error", str(e))
 

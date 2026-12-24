@@ -11,6 +11,7 @@ from utils.embeds import success_embed, error_embed
 from utils.currency import handle_return, parse_currency
 from utils.faction_utils import hex_to_int
 from utils.fleet_utils import get_vehicle_in_fleet
+from services.national_spirit_service import get_time_factor
 from services.fleet_service import refit_vehicle
 from services.vehicle_service import get_vehicle_definition, build_days, compute_refit
 from services.validation_service import require_faction, require_unit, require_world
@@ -87,7 +88,7 @@ async def refit_cmd(
 
     cost_deltas, ratio = compute_refit(new_costs, old_costs)
 
-    refit_days = build_days(vehicle_def['length']) * 0.75 * ratio
+    refit_days = build_days(vehicle_def['length']) * 0.75 * ratio * await get_time_factor(user_faction.id, 'build_time')
     completion = datetime.now(timezone.utc) + timedelta(days=refit_days)
     factory_space = int(vehicle_def['length'] * amount)
 

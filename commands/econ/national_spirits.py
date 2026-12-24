@@ -11,8 +11,23 @@ from utils.faction_utils import hex_to_int
 from services.national_spirit_service import get_national_spirits
 from services.building_efficiency_service import format_efficiency_pct
 from services.validation_service import require_faction
+from utils.season import format_season_day
 
-EFFECT_LABELS = {'efficiency': "Efficiency", 'efficiency_factory': "Factory Efficiency"}
+EFFECT_LABELS = {
+    'efficiency': "Efficiency",
+    'efficiency_factory': "Factory Efficiency",
+    'build_time': "Build Time",
+    'recruitment_time': "Recruitment Time",
+    'travel_time': "Travel Time",
+    'time': "Build, Recruitment and Travel Time",
+}
+
+
+def _spirit_line(spirit) -> str:
+    sign = "-" if spirit.modifier_value < 0 else "+"
+    label = EFFECT_LABELS.get(spirit.effect_type, spirit.effect_type.title())
+    until = f" until {format_season_day(spirit.season_end)}" if spirit.season_end else ""
+    return f"**{spirit.display_name}:** {sign}{format_efficiency_pct(abs(spirit.modifier_value))}% {label}{until}"
 
 
 @app_commands.command(name="national-spirits", description="View a faction's active national spirits")
@@ -33,9 +48,8 @@ async def national_spirits(interaction: discord.Interaction, faction: str):
         description = "No active national spirits."
         has_persistent = False
     else:
-        lines = [f"**{s.display_name}:** +{format_efficiency_pct(s.modifier_value)}% {EFFECT_LABELS.get(s.effect_type, s.effect_type.title())}" for s in spirits]
-        description = "\n".join(lines)
-        has_persistent = any(s.expires_at is None for s in spirits)
+        description = "\n".join(_spirit_line(s) for s in spirits)
+        has_persistent = any(s.expires_at is None and not s.season_end for s in spirits)
 
     embed = discord.Embed(
         title=f"National Spirits: {faction_data.display_name}",
@@ -44,7 +58,7 @@ async def national_spirits(interaction: discord.Interaction, faction: str):
     )
     if has_persistent:
         embed.set_footer(text="Persistent spirits remain active until their condition ends (e.g. end of war); others last until the next income cycle.")
-    else:
+    elif not spirits or any(s.expires_at for s in spirits):
         embed.set_footer(text="Active spirits last until and including the next income cycle.")
     await interaction.followup.send(embed=embed)
 
