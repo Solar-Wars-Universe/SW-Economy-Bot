@@ -29,8 +29,7 @@ async def test_request_supersedes_previous_pending_request(fake_db):
 
     executes = [e for e in fake_db.executed if e[0] == "execute"]
     assert len(executes) == 1
-    assert "status = 'denied'" in executes[0][1]
-    assert "status = 'pending'" in executes[0][1]
+    assert executes[0][1].startswith("DELETE FROM allegiance_requests")
 
 
 async def test_request_does_not_set_allegiance(fake_db, monkeypatch):
@@ -46,19 +45,20 @@ async def test_request_does_not_set_allegiance(fake_db, monkeypatch):
     assert updates == []
 
 
-async def test_resolve_request_only_touches_pending_rows(fake_db):
+async def test_taking_a_request_deletes_only_pending_rows(fake_db):
     fake_db.fetchrow_queue.append(make_request_row(status="approved"))
-    await allegiance_repo.resolve_request(1, "approved", 999)
+    await allegiance_repo.take_request(1)
 
     query = fake_db.executed[-1][1]
+    assert query.startswith("DELETE FROM allegiance_requests")
     assert "AND status = 'pending'" in query
 
 
 async def test_approve_already_resolved_request_raises(fake_db, monkeypatch):
-    async def fake_resolve(request_id, status, resolved_by):
+    async def fake_take(request_id):
         return None
 
-    monkeypatch.setattr(allegiance_repo, "resolve_request", fake_resolve)
+    monkeypatch.setattr(allegiance_repo, "take_request", fake_take)
 
     with pytest.raises(ValueError):
         await user_service.approve_allegiance_request(1, 999, "Athena")
@@ -67,8 +67,8 @@ async def test_approve_already_resolved_request_raises(fake_db, monkeypatch):
 async def test_approve_sets_allegiance_to_display_name(fake_db, monkeypatch):
     captured = {}
 
-    async def fake_resolve(request_id, status, resolved_by):
-        captured["status"] = status
+    async def fake_take(request_id):
+        captured["taken"] = request_id
         return allegiance_repo.AllegianceRequest.from_row(make_request_row())
 
     async def fake_set(user_id, value):
@@ -76,12 +76,12 @@ async def test_approve_sets_allegiance_to_display_name(fake_db, monkeypatch):
         captured["value"] = value
         return object()
 
-    monkeypatch.setattr(allegiance_repo, "resolve_request", fake_resolve)
+    monkeypatch.setattr(allegiance_repo, "take_request", fake_take)
     monkeypatch.setattr(user_service, "set_user_allegiance", fake_set)
 
     await user_service.approve_allegiance_request(1, 999, "Athena")
 
-    assert captured["status"] == "approved"
+    assert captured["taken"] == 1
     assert captured["user_id"] == 100
     assert captured["value"] == "Athena"
 
@@ -89,34 +89,34 @@ async def test_approve_sets_allegiance_to_display_name(fake_db, monkeypatch):
 async def test_deny_does_not_set_allegiance(fake_db, monkeypatch):
     captured = {}
 
-    async def fake_resolve(request_id, status, resolved_by):
-        captured["status"] = status
+    async def fake_take(request_id):
+        captured["taken"] = request_id
         return allegiance_repo.AllegianceRequest.from_row(make_request_row(status="denied"))
 
     async def fake_set(user_id, value):
         captured["set_called"] = True
         return object()
 
-    monkeypatch.setattr(allegiance_repo, "resolve_request", fake_resolve)
+    monkeypatch.setattr(allegiance_repo, "take_request", fake_take)
     monkeypatch.setattr(user_service, "set_user_allegiance", fake_set)
 
     await user_service.deny_allegiance_request(1, 999, "Athena")
 
-    assert captured["status"] == "denied"
+    assert captured["taken"] == 1
     assert "set_called" not in captured
 
 
 async def test_approval_survives_notification_failure(fake_db, monkeypatch):
     captured = {}
 
-    async def fake_resolve(request_id, status, resolved_by):
+    async def fake_take(request_id):
         return allegiance_repo.AllegianceRequest.from_row(make_request_row())
 
     async def fake_set(user_id, value):
         captured["value"] = value
         return object()
 
-    monkeypatch.setattr(allegiance_repo, "resolve_request", fake_resolve)
+    monkeypatch.setattr(allegiance_repo, "take_request", fake_take)
     monkeypatch.setattr(user_service, "set_user_allegiance", fake_set)
 
     from services import notification_service

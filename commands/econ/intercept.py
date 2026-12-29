@@ -5,7 +5,7 @@
 
 import discord
 from discord import app_commands
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timezone
 from utils.checks import require_access_level
 from utils.embeds import success_embed, error_embed
 from utils.currency import handle_return
@@ -14,9 +14,9 @@ from utils.views import OwnerOnlyView
 from services.faction_service import get_faction_leader_role_id
 from services.validation_service import require_faction
 from services.transfer_service import (
-    get_transfer, get_intercepted_transfer, get_transfer_resources,
-    get_fleets_at_world, intercept_transfer, seize_transfer, release_transfer, destroy_transfer
+    get_transfer, get_intercepted_transfer, get_transfer_resources, get_fleets_at_world
 )
+from services import interception_service
 
 
 class InterceptFleetView(OwnerOnlyView):
@@ -48,12 +48,12 @@ class InterceptFleetSelect(discord.ui.Select):
         view: InterceptFleetView = self.view
         fleet_id = int(self.values[0])
         fleet_name = next((o.label for o in self.options if o.value == str(fleet_id)), "Unknown Fleet")
-        await _execute_interception(interaction, view.transfer_id, view.faction_color,
+        await _execute_interception(interaction, view.transfer_id, view.faction_id, view.faction_color,
                                     view.faction_name, view.interception_world_name,
                                     fleet_id, fleet_name)
 
 
-async def _execute_interception(interaction, transfer_id, faction_color, faction_name,
+async def _execute_interception(interaction, transfer_id, faction_id, faction_color, faction_name,
                                  interception_world_name, fleet_id, fleet_name):
     if not interaction.response.is_done():
         await interaction.response.defer()
@@ -65,10 +65,10 @@ async def _execute_interception(interaction, transfer_id, faction_color, faction
         )
         return
 
-    interception_world_id = transfer.from_world_id if transfer.from_world_name == interception_world_name else transfer.to_world_id
     try:
-        await intercept_transfer(transfer_id, fleet_id, interception_world_id)
-    except ValueError as e:
+        outcome = await interception_service.intercept(faction_id, transfer_id, fleet_id)
+        interception_world_name = outcome['interception_world_name']
+    except (ValueError, LookupError) as e:
         await interaction.edit_original_response(embed=error_embed("Error", str(e)), view=None)
         return
 
@@ -135,8 +135,8 @@ async def _do_seize(interaction, transfer_id: int, faction_data: dict):
     resources = await get_transfer_resources(transfer_id)
 
     try:
-        await seize_transfer(transfer_id, faction_data.id, transfer.interception_world_id)
-    except ValueError as e:
+        await interception_service.seize(faction_data.id, transfer_id)
+    except (ValueError, LookupError) as e:
         await interaction.edit_original_response(embed=error_embed("Error", str(e)), view=None)
         return
 
@@ -174,8 +174,8 @@ async def _do_destroy(interaction, transfer_id: int, faction_data: dict):
     resource_str = ", ".join([f"{handle_return(r.amount)} {r.name}" for r in resources])
 
     try:
-        await destroy_transfer(transfer_id)
-    except ValueError as e:
+        await interception_service.destroy(faction_data.id, transfer_id)
+    except (ValueError, LookupError) as e:
         await interaction.edit_original_response(embed=error_embed("Error", str(e)), view=None)
         return
 
@@ -267,7 +267,7 @@ class InterceptionGroup(app_commands.Group):
         if len(fleets) == 1:
             fleet = fleets[0]
             fleet_name = fleet['name'] if fleet['name'] else f"Fleet #{fleet['faction_fleet_number']}"
-            await _execute_interception(interaction, transfer_id, faction_color,
+            await _execute_interception(interaction, transfer_id, intercepting_faction_id, faction_color,
                                         faction_data.display_name, interception_world_name,
                                         fleet['id'], fleet_name)
         else:
@@ -364,11 +364,9 @@ class InterceptionGroup(app_commands.Group):
             await interaction.followup.send(embed=error_embed("Error", "Transfer not found, not intercepted, or you are not the intercepting faction."))
             return
 
-        new_arrival = datetime.now(timezone.utc) + timedelta(hours=1)
-
         try:
-            await release_transfer(transfer_id, new_arrival)
-        except ValueError as e:
+            await interception_service.release(faction_data.id, transfer_id)
+        except (ValueError, LookupError) as e:
             await interaction.followup.send(embed=error_embed("Error", str(e)))
             return
 

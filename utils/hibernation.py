@@ -7,10 +7,10 @@ from utils.faction_utils import get_faction
 
 FACTION_ACTIONS = frozenset({
     'badge shop', 'badge progress',
-    'battle end', 'battle leave-battle',
+    'battle end', 'battle result', 'battle answer', 'battle leave-battle',
     'blackmarket slots', 'blackmarket roulette', 'blackmarket chicken', 'blackmarket blackjack', 'blackmarket dice',
     'blockade start', 'blockade end',
-    'pact create', 'pact join', 'pact leave', 'pact end', 'pact remove-member',
+    'pact create', 'pact join', 'pact decide', 'pact leave', 'pact end', 'pact remove-member',
     'buy', 'buy-building', 'ceres', 'vesta', 'debris salvage', 'destroy-building', 'upgrade',
     'interception start', 'interception seize', 'interception destroy', 'interception release',
     'population-limit', 'refund', 'refund-building',

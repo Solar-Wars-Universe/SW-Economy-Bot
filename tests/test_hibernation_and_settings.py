@@ -3,6 +3,7 @@
 # via any medium, is strictly prohibited without explicit written
 # permission from the copyright holder. Contact: f4rsantos@gmail.com
 
+from datetime import datetime, timezone
 from types import SimpleNamespace
 
 import pytest
@@ -13,6 +14,7 @@ from services import faction_service, pact_service, refit_service, user_service
 from services.building_efficiency_service import calculate_effective_efficiency
 from services.income_calculator import apply_world_population_limits
 from utils import checks, hibernation
+from utils.economy_errors import InsufficientResources
 
 
 def faction(faction_id=1, hibernated=True):
@@ -124,16 +126,16 @@ async def test_general_spirit_reaches_other_buildings(monkeypatch):
 async def test_refit_all_skips_busy_and_unpaid(monkeypatch):
     async def refit(faction_id, fleet_id, *rest):
         if fleet_id == 2:
-            raise ValueError('RESOURCE_INSUFFICIENT: Insufficient CM')
+            raise InsufficientResources('RESOURCE_INSUFFICIENT: Insufficient CM', {'CM': 1})
+        return {'completion': datetime.now(timezone.utc)}
 
-    monkeypatch.setattr(refit_service, 'refit_vehicle', refit)
+    monkeypatch.setattr(refit_service, 'order_refit', refit)
 
     def entry(i):
-        return {'id': i, 'name': f"U{i}", 'world_id': 1, 'world_name': 'W', 'status': 'Travelling', 'amount': 2}
+        return {'id': i, 'name': f"U{i}", 'world_name': 'W', 'status': 'Travelling', 'amount': 2}
 
     plan = {
-        'faction_id': 1, 'vehicle_id': 5, 'cost_deltas': [{'name': 'CM', 'amount': 1}], 'days': 1,
-        'length': 10, 'ready': [entry(1), entry(2)], 'busy': [entry(3)],
+        'faction_id': 1, 'vehicle_id': 5, 'ready': [entry(1), entry(2)], 'busy': [entry(3)],
     }
     result = await refit_service.execute_refit_all(plan)
     assert [u['id'] for u in result['ordered']] == [1]

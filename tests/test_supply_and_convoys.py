@@ -3,7 +3,7 @@
 # via any medium, is strictly prohibited without explicit written
 # permission from the copyright holder. Contact: f4rsantos@gmail.com
 
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
 import pytest
@@ -56,6 +56,9 @@ def stocks(monkeypatch):
     async def total(faction_id, resource_id):
         return state['er']
 
+    async def incoming(faction_id, world_id):
+        return state.get('incoming', [])
+
     async def travel(origin, destination, now):
         return timedelta(days=2)
 
@@ -63,6 +66,7 @@ def stocks(monkeypatch):
     monkeypatch.setattr(supply_service.static_cache, 'get_world_by_id', lambda i: {'id': i, 'name': f"W{i}"})
     monkeypatch.setattr(supply_service.treasury_repo, 'get_local_amounts_for_resources', local)
     monkeypatch.setattr('repositories.econ_repo.get_global_resource_amount', total)
+    monkeypatch.setattr(supply_service.transfer_repo, 'get_incoming_rows', incoming)
     monkeypatch.setattr(supply_service, 'calculate_travel_time', travel)
     return state
 
@@ -80,6 +84,18 @@ async def test_no_plan_when_er_is_short(stocks):
 
 async def test_no_plan_when_nothing_is_missing(stocks):
     assert await supply_service.plan_supply(1, {'id': 11, 'name': 'W11'}, {'CM': 100}) is None
+
+
+async def test_resources_on_the_way_are_not_sent_twice(stocks):
+    soon = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    stocks['incoming'] = [{'name': 'CM', 'amount': 50, 'arrival_time': soon}]
+    plan = await supply_service.plan_supply(1, {'id': 10, 'name': 'W10'}, {'CM': 100, 'ER': 50})
+    assert plan['missing'] == {'CM': 20} and plan['arrival'] == soon
+
+
+async def test_survey_names_what_the_nation_lacks(stocks):
+    survey = await supply_service.survey_supply(1, {'id': 10, 'name': 'W10'}, {'CM': 1000, 'ER': 1500})
+    assert survey['lacking'] == {'CM': 470, 'ER': 500}
 
 
 async def test_send_reports_failures_and_blockades(monkeypatch):

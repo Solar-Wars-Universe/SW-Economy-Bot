@@ -19,8 +19,13 @@ from repositories.econ_repo import (
     get_capacity_rows_for_world,
     get_capacity_rows_overall,
     get_factory_capacity,
+    get_factory_space_in_use,
     get_mega_factory_capacity,
 )
+
+
+def _describe_space(used: int, total: float) -> str:
+    return f"{int(used):,}m of {int(total):,}m in use"
 
 
 @app_commands.command(name="capacities", description="View faction's production capacity")
@@ -85,18 +90,20 @@ async def capacities(
         if not r_world.ok: return await interaction.followup.send(embed=error_embed("Error", r_world.error))
         world_data = r_world.data
         world_id = world_data['id']
-        production_data, factory_capacity, mega_factory_capacity, eff_map = await asyncio.gather(
+        production_data, factory_capacity, mega_factory_capacity, in_use, eff_map = await asyncio.gather(
             get_capacity_rows_for_world(faction_id, world_id),
             get_factory_capacity(faction_id, world_id),
             get_mega_factory_capacity(faction_id, world_id),
+            get_factory_space_in_use(faction_id, world_id),
             get_faction_efficiency_map(faction_id)
         )
         title = f"Capacities - {faction_data.display_name} on {world_data['name']}"
     else:
-        raw_data, factory_capacity, mega_factory_capacity, eff_map = await asyncio.gather(
+        raw_data, factory_capacity, mega_factory_capacity, in_use, eff_map = await asyncio.gather(
             get_capacity_rows_overall(faction_id),
             get_factory_capacity(faction_id),
             get_mega_factory_capacity(faction_id),
+            get_factory_space_in_use(faction_id),
             get_faction_efficiency_map(faction_id)
         )
         resource_map: dict = {}
@@ -133,10 +140,10 @@ async def capacities(
     if factory_capacity > 0 or mega_factory_capacity > 0:
         factory_eff = await calculate_effective_efficiency(faction_id, building_type='factory')
         if factory_capacity > 0:
-            embed.add_field(name="Factory Space", value=f"{int(factory_capacity * factory_eff):,}m", inline=True)
+            embed.add_field(name="Factory Space", value=_describe_space(in_use['factory'], factory_capacity * factory_eff), inline=True)
             has_production = True
         if mega_factory_capacity > 0:
-            embed.add_field(name="Mega Factory Space", value=f"{int(mega_factory_capacity * factory_eff):,}m", inline=True)
+            embed.add_field(name="Mega Factory Space", value=_describe_space(in_use['mega_factory'], mega_factory_capacity * factory_eff), inline=True)
             has_production = True
 
     if not has_production:

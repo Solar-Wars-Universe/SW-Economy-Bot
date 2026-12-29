@@ -13,6 +13,7 @@ from utils.faction_utils import hex_to_int
 from services.transfer_service import upgrade_buildings
 from services.building_service import get_building, get_building_base_costs, get_building_cap_info, calculate_upgrade_cost, check_building_cap
 from services.validation_service import require_faction, require_world
+from utils.supply_view import offer_supply
 
 
 @app_commands.command(name="upgrade", description="Upgrade buildings to a higher level")
@@ -84,6 +85,8 @@ async def upgrade(
             amount, source_level, target_level, costs
         )
     except ValueError as e:
+        if await offer_supply(interaction, faction_data, world_data, e):
+            return
         await interaction.followup.send(embed=error_embed("Error", str(e)))
         return
 

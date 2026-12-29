@@ -97,7 +97,7 @@ async def create_pact(
                         f"**Modes:** {', '.join(modes)}\n"
                         f"**Current Cost:** {cost_per_member} Influence per member\n"
                         f"**Leader:** {faction_data.display_name}\n\n"
-                        f"Other factions can join with `/pact join-intelligence-sharing {pact_id}`"
+                        f"Other factions can ask to join with `/pact join` and pact ID {pact_id}"
         )
         embed.color = faction_color
         await interaction.followup.send(embed=embed)
@@ -118,7 +118,7 @@ async def create_pact(
                     f"**Pact ID:** {pact_id}\n"
                     f"**Influence Cost:** {influence_cost} per additional member\n"
                     f"**Leader:** {faction_data.display_name}\n\n"
-                    f"Other factions can join with `/join-pact {pact_id}`"
+                    f"Other factions can ask to join with `/pact join` and pact ID {pact_id}"
     )
     embed.color = faction_color
     await interaction.followup.send(embed=embed)

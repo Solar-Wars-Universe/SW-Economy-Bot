@@ -99,7 +99,7 @@ class RegisterVehicleView(OwnerOnlyView):
 
     @discord.ui.button(label="Register Vehicle", style=discord.ButtonStyle.green)
     async def register_button(self, interaction: discord.Interaction, _: discord.ui.Button):
-        from services.vehicle_service import register_vehicle, check_vehicle_exists, update_vehicle, get_vehicle_costs
+        from services.vehicle_service import register_vehicle, check_vehicle_exists, update_vehicle
         from utils.faction_utils import get_faction_by_id
         faction = await get_faction_by_id(self.faction_id)
         if faction and faction.hibernated:
@@ -113,9 +113,8 @@ class RegisterVehicleView(OwnerOnlyView):
             existing = await check_vehicle_exists(self.faction_id, self.vehicle_name)
             if existing:
                 from services.refit_service import plan_refit_all
-                old_costs = await get_vehicle_costs(existing.id)
                 await update_vehicle(existing.id, self.designation, self.costs, self.vehicle_data)
-                refit_plan = await plan_refit_all(self.faction_id, existing.id, old_costs)
+                refit_plan = await plan_refit_all(self.faction_id, existing.id)
                 title, label = f"{self.vehicle_type.title()} Replaced", "Replaced"
             else:
                 await register_vehicle(self.faction_id, self.vehicle_name, self.designation, self.vehicle_type, self.costs, self.vehicle_data)
