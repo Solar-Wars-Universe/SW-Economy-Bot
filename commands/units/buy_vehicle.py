@@ -13,6 +13,7 @@ from utils.faction_utils import hex_to_int
 from services.national_spirit_service import get_time_factor
 from services.fleet_service import buy_vehicle, get_factory_info
 from services.vehicle_service import get_vehicle_definition, build_days
+from utils.remote_build_view import offer_remote_build
 from utils.supply_view import offer_supply
 from services.validation_service import require_faction, require_unit, require_vehicle, require_world
 
@@ -92,6 +93,12 @@ async def buy_vehicle_cmd(
         is_large = vehicle_length > 1000
         total_capacity, used_space = await get_factory_info(world_data['id'], user_faction.id, is_large)
         available_space = total_capacity - used_space
+
+        if total_factory_space > available_space and (total_capacity == 0 or available_space <= 0 or not is_large):
+            if await offer_remote_build(
+                interaction, user_faction, unit_data, world_data, vehicle_def, amount, faction_color
+            ):
+                return
 
         if total_factory_space > available_space:
             if is_large:

@@ -4,7 +4,7 @@
 # permission from the copyright holder. Contact: f4rsantos@gmail.com
 
 import discord
-from services.supply_service import plan_supply, send_supply
+from services.supply_service import plan_supply, send_supply, survey_supply
 from services.user_service import get_user_automation
 from utils.currency import handle_return
 from utils.economy_errors import InsufficientResources
@@ -13,8 +13,19 @@ from utils.faction_utils import hex_to_int
 from utils.views import OwnerOnlyView
 
 
-def _cargo(resources: dict) -> str:
+def describe_cargo(resources: dict) -> str:
     return ", ".join(f"{handle_return(amount)} {name}" for name, amount in resources.items())
+
+
+def _describe_lacking(lacking: dict, world: dict) -> str:
+    local = {name: amount for name, amount in lacking.items() if name in ('Population', 'Military')}
+    shared = {name: amount for name, amount in lacking.items() if name not in local}
+    lines = []
+    if shared:
+        lines.append(f"Counting all your worlds, you are still missing {describe_cargo(shared)}.")
+    if local:
+        lines.append(f"**{world['name']}** is missing {describe_cargo(local)}, which cannot be sent there.")
+    return "\n".join(lines)
 
 
 def _offer_embed(plan: dict, world: dict, color: int) -> discord.Embed:
@@ -22,7 +33,7 @@ def _offer_embed(plan: dict, world: dict, color: int) -> discord.Embed:
     embed = discord.Embed(
         title="Missing Resources",
         description=(
-            f"**{world['name']}** is missing {_cargo(plan['missing'])}.\n"
+            f"**{world['name']}** is missing {describe_cargo(plan['missing'])}.\n"
             f"Your other worlds can send it. Repeat the purchase once it arrives."
         ),
         color=color,
@@ -30,7 +41,7 @@ def _offer_embed(plan: dict, world: dict, color: int) -> discord.Embed:
     for shipment in plan['shipments'][:20]:
         embed.add_field(
             name=shipment['world_name'],
-            value=f"{_cargo(shipment['resources'])}\nArrives {stamp(now + shipment['travel_time'], 'R')}",
+            value=f"{describe_cargo(shipment['resources'])}\nArrives {stamp(now + shipment['travel_time'], 'R')}",
             inline=False,
         )
     if len(plan['shipments']) > 20:
@@ -56,7 +67,7 @@ async def _send_and_describe(faction_id: int, world: dict, costs: dict, color: i
         status = "Stopped by a blockade" if shipment['intercepted'] else f"Arrives {stamp(shipment['arrival_time'], 'R')}"
         embed.add_field(
             name=f"{shipment['world_name']}, transfer {shipment['transfer_id']}",
-            value=f"{_cargo(shipment['resources'])}\n{status}",
+            value=f"{describe_cargo(shipment['resources'])}\n{status}",
             inline=False,
         )
     if len(result['sent']) > 20:
@@ -96,11 +107,25 @@ class SupplyOfferView(OwnerOnlyView):
 async def offer_supply(interaction: discord.Interaction, faction, world, error: ValueError) -> bool:
     if world is None or not isinstance(error, InsufficientResources):
         return False
-    plan = await plan_supply(faction.id, world, error.costs)
+    survey = await survey_supply(faction.id, world, error.costs)
+    color = hex_to_int(faction.color)
+    if survey['lacking']:
+        await interaction.followup.send(embed=error_embed(
+            "Not Enough Resources", _describe_lacking(survey['lacking'], world)
+        ))
+        return True
+    if survey['short'] and not survey['missing']:
+        embed = discord.Embed(
+            title="Resources on the Way",
+            description=f"**{world['name']}** has everything {stamp(survey['arrival'], 'R')}. Repeat the purchase then.",
+            color=color,
+        )
+        await interaction.followup.send(embed=embed)
+        return True
+    plan = await plan_supply(faction.id, world, error.costs, survey)
     if plan is None:
         return False
 
-    color = hex_to_int(faction.color)
     automation = await get_user_automation(interaction.user.id)
     if automation['auto_transfer']:
         embed = await _send_and_describe(faction.id, world, error.costs, color)

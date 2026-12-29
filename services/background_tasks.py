@@ -11,7 +11,7 @@ from datetime import datetime, timedelta, timezone
 from repositories import background_tasks_repo, notification_repo
 from services.income_service import execute_income
 from services.event_queue import event_queue
-from services import notification_service
+from services import engagement_service, notification_service, remote_build_service
 
 logger = logging.getLogger(__name__)
 
@@ -50,6 +50,7 @@ async def handle_transfer_arrival(payload: dict):
     result = await background_tasks_repo.delete_resource_transfer(transfer_id)
     if result != "DELETE 0":
         logger.info(f"Transfer {transfer_id} completed")
+    await remote_build_service.start_waiting_builds(to_world_id)
 
 
 async def handle_fleet_arrival(payload: dict):
@@ -62,6 +63,10 @@ async def handle_fleet_arrival(payload: dict):
             logger.info(f"Convoy #{fleet_id} merged into its target unit")
     except Exception:
         logger.exception(f"Convoy merge failed for fleet #{fleet_id}")
+    try:
+        await engagement_service.carry_out_orders()
+    except Exception:
+        logger.exception(f"Engagement failed after fleet #{fleet_id} arrived")
     if context:
         try:
             await notification_service.notify_fleet_arrival(
@@ -85,6 +90,13 @@ async def handle_construction_complete(payload: dict):
             if result == "DELETE 0":
                 raise Exception(f"Construction order {order_id} already processed")
     logger.info(f"Construction order {order_id} completed — {quantity} vehicles added to fleet {fleet_id}")
+    try:
+        await remote_build_service.send_finished_build(fleet_id)
+        world_id = payload.get('world_id')
+        if world_id is not None:
+            await remote_build_service.start_waiting_builds(world_id)
+    except Exception:
+        logger.exception(f"Remote build follow up failed for fleet {fleet_id}")
 
 
 async def handle_recruitment_complete(payload: dict):
@@ -376,5 +388,10 @@ async def run_background_tasks(bot=None, skip_income: bool = False):
     await event_queue.push_income_event()
     now = datetime.now(timezone.utc)
     await event_queue.push(now + timedelta(minutes=5), 'scripting_run', {})
+
+    from services import web_announcements
+    if bot is not None:
+        bot._bg_tasks.append(asyncio.create_task(web_announcements.run(_find_channel_by_name)))
+        bot._bg_tasks.append(asyncio.create_task(web_announcements.run_notifications()))
 
     await event_queue.worker()

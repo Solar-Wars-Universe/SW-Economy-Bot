@@ -18,7 +18,7 @@ class FakeFaction:
 async def test_set_leader_allegiance_calls_set_user_allegiance(monkeypatch):
     captured = {}
 
-    async def fake_get_pending(user_id):
+    async def fake_delete(user_id):
         return None
 
     async def fake_set_user_allegiance(user_id, value):
@@ -26,7 +26,7 @@ async def test_set_leader_allegiance_calls_set_user_allegiance(monkeypatch):
         captured["value"] = value
         return object()
 
-    monkeypatch.setattr(allegiance_repo, "get_pending_request_for_user", fake_get_pending)
+    monkeypatch.setattr(allegiance_repo, "delete_requests_of_user", fake_delete)
     monkeypatch.setattr("services.user_service.set_user_allegiance", fake_set_user_allegiance)
 
     await faction_service._set_leader_allegiance(1, "Athena", 100)
@@ -38,37 +38,25 @@ async def test_set_leader_allegiance_calls_set_user_allegiance(monkeypatch):
 async def test_set_leader_allegiance_resolves_own_pending_request(monkeypatch):
     captured = {}
 
-    class FakeRequest:
-        id = 42
-
-    async def fake_get_pending(user_id):
-        return FakeRequest()
-
-    async def fake_resolve(request_id, status, resolved_by):
-        captured["request_id"] = request_id
-        captured["status"] = status
-        captured["resolved_by"] = resolved_by
-        return None
+    async def fake_delete(user_id):
+        captured["user_id"] = user_id
 
     async def fake_set_user_allegiance(user_id, value):
         return object()
 
-    monkeypatch.setattr(allegiance_repo, "get_pending_request_for_user", fake_get_pending)
-    monkeypatch.setattr(allegiance_repo, "resolve_request", fake_resolve)
+    monkeypatch.setattr(allegiance_repo, "delete_requests_of_user", fake_delete)
     monkeypatch.setattr("services.user_service.set_user_allegiance", fake_set_user_allegiance)
 
     await faction_service._set_leader_allegiance(1, "Athena", 100)
 
-    assert captured["request_id"] == 42
-    assert captured["status"] == "approved"
-    assert captured["resolved_by"] == 100
+    assert captured["user_id"] == 100
 
 
 async def test_set_leader_allegiance_failure_does_not_raise(monkeypatch):
     async def boom(user_id):
         raise RuntimeError("db exploded")
 
-    monkeypatch.setattr(allegiance_repo, "get_pending_request_for_user", boom)
+    monkeypatch.setattr(allegiance_repo, "delete_requests_of_user", boom)
 
     await faction_service._set_leader_allegiance(1, "Athena", 100)
 
@@ -109,10 +97,10 @@ async def test_create_faction_in_db_succeeds_when_allegiance_set_fails(monkeypat
 
     monkeypatch.setattr(faction_service.faction_repo, "insert_faction", fake_insert_faction)
 
-    async def fake_get_pending(user_id):
+    async def fake_delete(user_id):
         raise RuntimeError("allegiance backend down")
 
-    monkeypatch.setattr(allegiance_repo, "get_pending_request_for_user", fake_get_pending)
+    monkeypatch.setattr(allegiance_repo, "delete_requests_of_user", fake_delete)
 
     result = await faction_service.create_faction_in_db(
         conn=object(), name="nova", formal_name="Nova Republic", color="#ffffff",

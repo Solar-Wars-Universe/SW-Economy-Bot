@@ -37,6 +37,10 @@ def refit_offer_embed(plan: dict, vehicle_name: str) -> discord.Embed:
     )
     embed.add_field(name="Total Cost", value=_amounts(plan['charged']), inline=False)
     embed.add_field(name="Total Credit", value=_amounts(plan['credited']), inline=False)
+    if plan['unpriced']:
+        embed.add_field(
+            name="No Price On Record", value=f"{plan['unpriced']:,} vehicles. Ask staff to refit them.", inline=False
+        )
     if plan['busy']:
         embed.add_field(name="Busy, Will Be Skipped", value=_lines([u['name'] for u in plan['busy']]), inline=False)
     return embed

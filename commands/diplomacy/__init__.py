@@ -12,7 +12,7 @@ class PactGroup(app_commands.Group):
 
 async def setup(bot):
     from commands.diplomacy import (
-        pacts, create_pact, join_pact, leave_pact, end_pact, remove_member, pact_types,
+        pacts, create_pact, join_pact, leave_pact, end_pact, remove_member, pact_types, pact_requests,
     )
 
     pact_group = PactGroup()
@@ -20,6 +20,8 @@ async def setup(bot):
     pact_group.add_command(pacts.pacts)
     pact_group.add_command(create_pact.create_pact)
     pact_group.add_command(join_pact.join_pact)
+    pact_group.add_command(pact_requests.pact_requests)
+    pact_group.add_command(pact_requests.pact_decide)
     pact_group.add_command(leave_pact.leave_pact)
     pact_group.add_command(end_pact.end_pact)
     pact_group.add_command(remove_member.remove_member)

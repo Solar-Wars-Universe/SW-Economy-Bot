@@ -6,15 +6,14 @@
 import asyncio
 import discord
 from discord import app_commands
-import random
 from typing import Optional
 from utils.checks import require_access_level
 from utils.embeds import success_embed, error_embed
 from utils.currency import handle_return
 from utils.faction_utils import hex_to_int
-from services.fleet_service import list_debris_fleets, salvage_fleet, resolve_debris
+from services.fleet_service import list_debris_fleets, resolve_debris
 from services.faction_service import hide_hibernated
-from services.transfer_service import add_resources
+from services.salvage_service import salvage_wreck
 from services.validation_service import require_faction, require_world
 from utils.autocomplete import faction_autocomplete, world_autocomplete, debris_autocomplete
 from services.user_service import get_user_access_level
@@ -144,24 +143,15 @@ async def debris_salvage(
     faction_color = hex_to_int(faction_data.color)
 
     try:
-        result = await salvage_fleet(faction_data.id, debris_fleet_id)
-    except ValueError as e:
+        result = await salvage_wreck(faction_data.id, debris_fleet_id)
+    except (ValueError, LookupError) as e:
         await interaction.followup.send(embed=error_embed("Error", str(e)))
         return
 
-    costs = result['costs']
-    if not costs:
-        await interaction.followup.send(embed=error_embed("Salvage Failed", "Debris had no salvageable materials."))
-        return
-
-    salvaged = {name: random.randint(0, int(worth) // 10) for name, worth in costs.items()}
-    salvaged = {k: v for k, v in salvaged.items() if v > 0}
-
+    salvaged = result['salvaged']
     if not salvaged:
         await interaction.followup.send(embed=error_embed("Salvage Failed", "Nothing of value could be recovered from the debris."))
         return
-
-    await add_resources(faction_data.id, result['world_id'], salvaged)
 
     salvage_str = ", ".join([f"{handle_return(v)} {k}" for k, v in salvaged.items()])
     embed = success_embed(

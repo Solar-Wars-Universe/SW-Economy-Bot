@@ -38,7 +38,7 @@ async def leave_battle_cmd(interaction: discord.Interaction, battle_id: int, fac
     if result['battle_ended']:
         embed = success_embed(
             title="Withdrew & Battle Ended",
-            description=f"**{faction_data.display_name}** withdrew {result['fleet_count']} fleet(s) from Battle #{battle_id}.\n**Fleets:** {', '.join(fleet_names)}\n\nAs the last participant, the battle has been automatically ended and deleted."
+            description=f"**{faction_data.display_name}** withdrew {result['fleet_count']} fleet(s) from Battle #{battle_id}.\n**Fleets:** {', '.join(fleet_names)}\n\nNo enemy is left in it, so the battle is over."
         )
     else:
         embed = success_embed(

@@ -12,7 +12,7 @@ class BattleGroup(app_commands.Group):
 
 async def setup(bot):
     from commands.battles import (
-        battles, end_battle, leave_battle
+        battles, battle_result, end_battle, leave_battle
     )
     from commands.units import damage_unit
 
@@ -20,6 +20,8 @@ async def setup(bot):
 
     battle_group.add_command(battles.battles)
     battle_group.add_command(end_battle.end_battle_cmd)
+    battle_group.add_command(battle_result.battle_result_cmd)
+    battle_group.add_command(battle_result.battle_answer_cmd)
     battle_group.add_command(damage_unit.damage_unit_cmd)
     battle_group.add_command(leave_battle.leave_battle_cmd)
 

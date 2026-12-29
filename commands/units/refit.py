@@ -5,57 +5,73 @@
 
 import discord
 from discord import app_commands
-from datetime import datetime, timezone, timedelta
 from utils.checks import require_access_level
 from utils.embeds import success_embed, error_embed
 from utils.currency import handle_return, parse_currency
 from utils.faction_utils import hex_to_int
 from utils.fleet_utils import get_vehicle_in_fleet
-from services.national_spirit_service import get_time_factor
-from services.fleet_service import refit_vehicle
-from services.vehicle_service import get_vehicle_definition, build_days, compute_refit
+from services.refit_service import get_replaced_prices, order_refit, quote_refit
+from services.user_service import get_user_access_level
+from services.vehicle_service import get_vehicle_definition
 from services.validation_service import require_faction, require_unit, require_world
 
+STAFF_LEVEL = 4
 
-@app_commands.command(name="refit", description="Refit vehicles in a unit to their registered cost")
+
+def _amounts(costs: dict) -> str:
+    return ", ".join(f"{handle_return(amount)} {name}" for name, amount in costs.items()) or "None"
+
+
+def _typed_costs(old_cost: str, new_costs: dict) -> dict:
+    canonical = {name.lower(): name for name in new_costs}
+    costs: dict = {}
+    for entry in parse_currency(old_cost):
+        name = canonical.get(entry['resource'].lower(), entry['resource'])
+        costs[name] = costs.get(name, 0) + entry['amount']
+    return costs
+
+
+@app_commands.command(name="refit", description="Refit vehicles in a unit to the current version of their design")
 @app_commands.describe(
     faction="Faction that owns the unit",
     unit_id="Unit ID or name holding the vehicles",
     vehicle_id="Vehicle display ID or name",
-    old_cost="Previous cost of the vehicle (per unit), e.g. '1000 CM, 500 EL'",
-    world="World where removed resources are credited and refit occurs",
-    amount="Number of vehicles to refit",
-    vehicle_faction_origin="Faction that owns the vehicle design (if not the source faction)"
+    amount="Number of vehicles to refit (all outdated ones if left out)",
+    world="World that pays, or gets back what is saved (the unit's world if left out)",
+    vehicle_faction_origin="Faction that owns the vehicle design (if not the source faction)",
+    old_cost="Staff only: price per vehicle for those without one on record, e.g. '1000 CM, 500 EL'"
 )
 @require_access_level(0)
 async def refit_cmd(
     interaction: discord.Interaction,
     faction: str,
     unit_id: str,
-    old_cost: str,
-    world: str,
-    amount: int,
     vehicle_id: str,
-    vehicle_faction_origin: str = None
+    amount: int = None,
+    world: str = None,
+    vehicle_faction_origin: str = None,
+    old_cost: str = None
 ):
     await interaction.response.defer()
 
-    if amount < 1:
-        await interaction.followup.send(embed=error_embed("Error", "Amount must be at least 1."))
+    is_staff = await get_user_access_level(interaction.user.id) >= STAFF_LEVEL
+    if old_cost and not is_staff:
+        await interaction.followup.send(embed=error_embed("Error", "Only staff can enter an old price."))
         return
 
     r_user_faction = await require_faction(faction)
     if not r_user_faction.ok: return await interaction.followup.send(embed=error_embed("Error", r_user_faction.error))
     user_faction = r_user_faction.data
-    faction_color = hex_to_int(user_faction.color)
 
     r_unit = await require_unit(unit_id, user_faction.id)
     if not r_unit.ok: return await interaction.followup.send(embed=error_embed("Error", r_unit.error))
     unit_data = r_unit.data
 
-    r_world = await require_world(world)
-    if not r_world.ok: return await interaction.followup.send(embed=error_embed("Error", r_world.error))
-    world_data = r_world.data
+    world_id = None
+    if world:
+        r_world = await require_world(world)
+        if not r_world.ok: return await interaction.followup.send(embed=error_embed("Error", r_world.error))
+        world_id = r_world.data['id']
 
     origin_faction_id = None
     if vehicle_faction_origin:
@@ -68,53 +84,53 @@ async def refit_cmd(
         await interaction.followup.send(embed=error_embed("Error", f"Vehicle '{vehicle_id}' not found in unit."))
         return
 
-    vehicle_def = await get_vehicle_definition(target_vehicle['id'])
-    if not vehicle_def:
-        await interaction.followup.send(embed=error_embed("Error", "Vehicle definition not found."))
-        return
+    typed_costs = None
+    if old_cost:
+        definition = await get_vehicle_definition(target_vehicle['id'])
+        try:
+            typed_costs = _typed_costs(old_cost, definition['costs'])
+        except Exception as e:
+            await interaction.followup.send(embed=error_embed("Error", f"Invalid old cost format: {e}"))
+            return
 
     try:
-        parsed_old = parse_currency(old_cost)
-    except Exception as e:
-        await interaction.followup.send(embed=error_embed("Error", f"Invalid old cost format: {e}"))
-        return
-
-    new_costs = dict(vehicle_def['costs'])
-    canonical = {k.lower(): k for k in new_costs}
-    old_costs = {}
-    for c in parsed_old:
-        name = canonical.get(c['resource'].lower(), c['resource'])
-        old_costs[name] = old_costs.get(name, 0) + c['amount']
-
-    cost_deltas, ratio = compute_refit(new_costs, old_costs)
-
-    refit_days = build_days(vehicle_def['length']) * 0.75 * ratio * await get_time_factor(user_faction.id, 'build_time')
-    completion = datetime.now(timezone.utc) + timedelta(days=refit_days)
-    factory_space = int(vehicle_def['length'] * amount)
-
-    try:
-        order_id = await refit_vehicle(
-            user_faction.id, unit_data['id'], target_vehicle['id'], amount,
-            world_data['id'], factory_space, completion, cost_deltas
+        order = await order_refit(
+            user_faction.id, unit_data['id'], target_vehicle['id'], amount, world_id, typed_costs
         )
-    except ValueError as e:
-        await interaction.followup.send(embed=error_embed("Error", str(e)))
+    except (ValueError, LookupError) as e:
+        message = str(e)
+        if is_staff and typed_costs is None:
+            message += await _staff_hint(user_faction.id, unit_data['id'], target_vehicle['id'])
+        await interaction.followup.send(embed=error_embed("Error", message))
         return
 
-    charged = [f"{handle_return(d['amount'] * amount)} {d['name']}" for d in cost_deltas if d['amount'] > 0]
-    credited = [f"{handle_return(-d['amount'] * amount)} {d['name']}" for d in cost_deltas if d['amount'] < 0]
-
+    plan = order['plan']
     unit_name = unit_data['name'] or f"Unit #{unit_data['faction_fleet_number']}"
     embed = success_embed(
         "Vehicles Refit Ordered",
-        f"**{amount:,}x {target_vehicle['name']}** in **{unit_name}** are being refit on **{world_data['name']}**."
+        f"**{plan.amount:,}x {target_vehicle['name']}** in **{unit_name}** are being refit."
     )
-    embed.color = faction_color
-    embed.add_field(name="Order ID", value=str(order_id), inline=True)
-    embed.add_field(name="Charged", value=", ".join(charged) if charged else "None", inline=False)
-    embed.add_field(name="Credited", value=", ".join(credited) if credited else "None", inline=False)
-    embed.add_field(name="Completion", value=f"<t:{int(completion.timestamp())}:R>", inline=True)
+    embed.color = hex_to_int(user_faction.color)
+    embed.add_field(name="Order ID", value=", ".join(str(order_id) for order_id in order['order_ids']), inline=True)
+    embed.add_field(name="Charged", value=_amounts(plan.charged), inline=False)
+    embed.add_field(name="Credited", value=_amounts(plan.credited), inline=False)
+    embed.add_field(name="Completion", value=f"<t:{int(order['completion'].timestamp())}:R>", inline=True)
     await interaction.followup.send(embed=embed)
+
+
+async def _staff_hint(faction_id: int, fleet_id: int, vehicle_id: int) -> str:
+    """What staff need to enter an old price themselves."""
+    try:
+        plan = await quote_refit(faction_id, fleet_id, vehicle_id)
+        prices = await get_replaced_prices(vehicle_id)
+    except (ValueError, LookupError):
+        return ""
+    if not plan.unpriced:
+        return ""
+    hint = f"\n\n{plan.unpriced:,} vehicles have no price on record. Give old_cost to refit them."
+    if prices:
+        hint += "\nEarlier prices of this design:\n" + "\n".join(_amounts(costs) for costs in prices)
+    return hint
 
 
 async def setup(bot):

@@ -12,16 +12,19 @@ from utils.faction_utils import hex_to_int
 from services.building_efficiency_service import get_faction_building_count_actual
 from services.building_service import (
     get_buildings_catalog, get_all_building_cost_rows, get_faction_mega_factory_count,
-    get_faction_building_ids_at_level, get_building_ids_supporting_level,
-    is_mega_factory, MEGA_FACTORY_SCALE_RATE,
+    get_building_ids_supporting_level, price_building,
 )
 from services.validation_service import require_faction
+
+
+def _describe_costs(costs: dict) -> str:
+    return ", ".join(f"{handle_return(amount)} {name}" for name, amount in costs.items())
 
 
 @app_commands.command(name="buildings", description="View building types and their costs")
 @app_commands.describe(
     faction="Optional: View costs for a specific faction (includes scaling)",
-    level="Optional: Only show buildings of this level"
+    level="Optional: Show the costs at this level (1-10)"
 )
 @require_access_level(0)
 @ephemeral_capable('faction')
@@ -42,10 +45,7 @@ async def buildings_list(interaction: discord.Interaction, faction: str = None, 
     buildings_data = await get_buildings_catalog()
 
     if level is not None:
-        if faction_data:
-            allowed_ids = await get_faction_building_ids_at_level(faction_data.id, level)
-        else:
-            allowed_ids = await get_building_ids_supporting_level(level)
+        allowed_ids = await get_building_ids_supporting_level(level)
         buildings_data = [b for b in buildings_data if b.id in allowed_ids]
 
     if not buildings_data:
@@ -71,18 +71,11 @@ async def buildings_list(interaction: discord.Interaction, faction: str = None, 
     for building in buildings_data:
         costs = costs_by_building.get(building.id, [])
         if costs:
-            cost_str = ", ".join(f"{handle_return(c.amount)} {c.name}" for c in costs)
+            base_costs = {c.name: c.amount for c in costs}
+            cost_str = _describe_costs(price_building(base_costs, building.id, level or 1))
             if faction_data:
-                if is_mega_factory(building.id):
-                    scale = (1 + MEGA_FACTORY_SCALE_RATE) ** curr_mega
-                    personal_costs = [
-                        f"{handle_return(int(c.amount * scale))} {c.name}"
-                        for c in costs
-                    ]
-                else:
-                    scale_factor = 1 + (0.02 * curr_buildings)
-                    personal_costs = [f"{handle_return(int(c.amount * scale_factor))} {c.name}" for c in costs]
-                scaling_str = f"**Your Cost:** {', '.join(personal_costs)}"
+                personal_costs = price_building(base_costs, building.id, level or 1, curr_buildings, curr_mega)
+                scaling_str = f"**Your Cost:** {_describe_costs(personal_costs)}"
             else:
                 scaling_str = ""
         else:

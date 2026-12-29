@@ -60,6 +60,7 @@ async def test_war_end_grants_scaled_spirits(monkeypatch):
     ]))
     monkeypatch.setattr(repo, 'upsert_national_spirit_ended', upsert)
     monkeypatch.setattr(repo, 'end_war_sp', answer(None))
+    monkeypatch.setattr('services.occupation_service.end_war', answer([]))
     monkeypatch.setattr(war_service, 'revoke_war_spirits_if_not_at_war', answer(None))
 
     await war_service.end_war(1, 1, ['A'], ['B'])
