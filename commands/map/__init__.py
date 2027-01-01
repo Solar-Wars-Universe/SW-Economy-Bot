@@ -14,7 +14,7 @@ async def setup(bot):
     from commands.map import (
         land, claim_hex, unclaim_hex, view,
         add_place, delete_place, rename_place, modify_place,
-        conquer, solar
+        conquer, solar, cancel_claim
     )
 
     map_group = MapGroup()
@@ -29,5 +29,6 @@ async def setup(bot):
     map_group.add_command(modify_place.modify_place)
     map_group.add_command(conquer.conquer)
     map_group.add_command(solar.solar)
+    map_group.add_command(cancel_claim.cancel_claim)
 
     bot.tree.add_command(map_group)

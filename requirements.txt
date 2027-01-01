@@ -4,6 +4,7 @@ supabase==2.25.1
 python-dotenv
 httpx
 cryptography
+PyJWT
 postgrest
 realtime
 storage3
