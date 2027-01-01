@@ -389,9 +389,10 @@ async def run_background_tasks(bot=None, skip_income: bool = False):
     now = datetime.now(timezone.utc)
     await event_queue.push(now + timedelta(minutes=5), 'scripting_run', {})
 
-    from services import web_announcements
+    from services import land_claims, web_announcements
     if bot is not None:
         bot._bg_tasks.append(asyncio.create_task(web_announcements.run(_find_channel_by_name)))
         bot._bg_tasks.append(asyncio.create_task(web_announcements.run_notifications()))
+        bot._bg_tasks.append(asyncio.create_task(land_claims.run()))
 
     await event_queue.worker()

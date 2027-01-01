@@ -391,7 +391,7 @@ async def fetch_operator_assets() -> dict | None:
                 "Authorization": f"Bearer {operator_jwt}",
                 "apikey": anon_key,
             },
-            params={"select": "api_token,bot_config,database_url,firebase_api_key"},
+            params={"select": "api_token,bot_config,database_url,firebase_api_key,firebase_service_account"},
             timeout=15,
         )
         resp.raise_for_status()

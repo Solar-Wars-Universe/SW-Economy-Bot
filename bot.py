@@ -41,7 +41,13 @@ def start_bot(supabase_client, supabase_user_uuid: str, no_income: bool, operato
 
     bot = commands.Bot(command_prefix="!", intents=intents)
     bot.supabase_client = supabase_client
-    bot.operator_assets = operator_assets or {}
+    bot.operator_assets = dict(operator_assets or {})
+
+    from services import map_painter
+    try:
+        map_painter.set_service_account(bot.operator_assets.pop("firebase_service_account", None))
+    except ValueError as e:
+        logger.error(str(e))
 
     setup_error_handler(bot)
 
